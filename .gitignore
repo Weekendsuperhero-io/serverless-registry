@@ -3,5 +3,5 @@
 node_modules
 *.vars
 wrangler.toml
-wrangler.jsonc
+# wrangler.jsonc is makeyourhero's deployment config and is tracked (docs/makeyourhero.md).
 *.tsbuildinfo

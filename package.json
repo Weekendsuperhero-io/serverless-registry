@@ -13,7 +13,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate-keys": "node scripts/generate-keys.ts",
+    "mint-token": "node scripts/mint-token.ts"
   },
   "dependencies": {
     "@tsndr/cloudflare-worker-jwt": "^3.2.3",

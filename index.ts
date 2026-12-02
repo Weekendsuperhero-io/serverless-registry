@@ -8,6 +8,9 @@ import v2Router from "./src/router";
 import { authenticationMethodFromEnv } from "./src/authentication-method";
 import { Registry } from "./src/registry/registry";
 import { R2Registry } from "./src/registry/r2";
+import { authorizeRequest } from "./src/access";
+import { scopedCatalog } from "./src/catalog";
+import { envForRepository } from "./src/storage";
 
 // A full compatibility mode means that the r2 registry will try its best to
 // help the client on the layer push. See how we let the client push layers with chunked uploads for more information.
@@ -15,6 +18,12 @@ type PushCompatibilityMode = "full" | "none";
 
 export interface Env {
   REGISTRY: R2Bucket;
+  /** Bucket for INTERNAL_NAMESPACES (default "internal"); never served from REGISTRY. */
+  INTERNAL_REGISTRY?: R2Bucket;
+  /** Comma-separated top-level namespaces repositories may use; "*" allows any. Default "base,recipes,internal". */
+  ALLOWED_NAMESPACES?: string;
+  /** Comma-separated namespaces stored in INTERNAL_REGISTRY. Default "internal". */
+  INTERNAL_NAMESPACES?: string;
   ENVIRONMENT: string;
   JWT_REGISTRY_TOKENS_PUBLIC_KEY?: string;
   USERNAME?: string;
@@ -52,10 +61,24 @@ export default {
       return new AuthErrorResponse(request);
     }
 
-    env.REGISTRY_CLIENT = new R2Registry(env);
+    // Per-repository grants decide what this token may do; see src/access.ts.
+    const authorized = authorizeRequest(request, credentials.payload!, env);
+    if (authorized instanceof Response) {
+      return authorized;
+    }
+    const { access } = authorized;
+    if (access.kind === "catalog") {
+      return scopedCatalog(request, env, credentials.payload!.repositories);
+    }
+
+    const routedEnv = envForRepository(env, access.kind === "repository" ? access.name : undefined);
+    if (routedEnv === undefined) {
+      return new InternalError();
+    }
+    routedEnv.REGISTRY_CLIENT = new R2Registry(routedEnv);
     try {
       // Dispatch the request to the appropriate route
-      const res = await router.fetch(request, env, context);
+      const res = await router.fetch(authorized.request, routedEnv, context);
       return res;
     } catch (err) {
       if (err instanceof Response) {

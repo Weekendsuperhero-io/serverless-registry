@@ -1296,7 +1296,10 @@ describe("token audience binding", async () => {
   ): Promise<{ token: string; publicKey: string }> {
     const [privateKey, publicKey] = await RegistryTokens.createPrivateAndPublicKey();
     const tokens = await newRegistryTokens(publicKey);
-    const token = await tokens.createToken("some-account-id", capabilities, 30, privateKey, audience);
+    // Registry JWTs are authorized per repository; see the "scoped tokens" tests.
+    const token = await tokens.createToken("some-account-id", capabilities, 30, privateKey, audience, {
+      "*": capabilities,
+    });
     return { token, publicKey };
   }
 

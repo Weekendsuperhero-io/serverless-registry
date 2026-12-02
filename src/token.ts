@@ -6,6 +6,7 @@ import {
   Authenticator,
 } from "./auth";
 import { base64UrlDecode } from "./utils";
+import { parseRepositoryGrants, type RepositoryGrants } from "./scopes";
 
 /**
  * Reduces an audience value to a canonical `host[:port]` string for comparison.
@@ -111,6 +112,7 @@ export class RegistryTokens implements Authenticator {
     expirationMinutes: number,
     privateKeyString: string,
     registryUrl: string,
+    repositories?: RepositoryGrants,
   ): Promise<string> {
     const privateKey = importKeyFromBase64(privateKeyString);
     // password is the signed JWT from the tokenPayload. Clients would treat this as an opaque identifier
@@ -120,6 +122,7 @@ export class RegistryTokens implements Authenticator {
       capabilities: caps,
       exp: Math.floor(Date.now() / 1000) + 60 * expirationMinutes,
       aud: registryUrl,
+      ...(repositories === undefined ? {} : { repositories }),
     };
 
     const token = await jwt.sign(tokenPayload, privateKey, {
@@ -158,7 +161,7 @@ export class RegistryTokens implements Authenticator {
         return { verified: false, payload: null };
       }
 
-      return RegistryTokens.verifyPayload(request, payload);
+      return RegistryTokens.verifyScopedPayload(payload);
     } catch (error) {
       // If the verification fails (e.g., due to token expiration or signature mismatch),
       // jwt.verify() will throw an error which we can catch here.
@@ -209,6 +212,22 @@ export class RegistryTokens implements Authenticator {
     }
 
     return true;
+  }
+
+  /**
+   * Accepts an unexpired token and keeps only a well-formed `repositories` claim.
+   *
+   * Registry JWTs are authorized per repository by src/access.ts, not by the legacy
+   * whole-registry `capabilities` claim: a token without `repositories` is still a
+   * valid login (it may reach `/v2/`) but is denied on every repository route.
+   */
+  static verifyScopedPayload(payload: RegistryAuthProtocolTokenPayload) {
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== "number" || now >= payload.exp) {
+      console.warn("verifyToken: failed jwt verification: the token has no expiry or has expired");
+      return { verified: false, payload: null };
+    }
+    return { verified: true, payload: { ...payload, repositories: parseRepositoryGrants(payload.repositories) } };
   }
 
   static verifyPayload(request: Request, payload: RegistryAuthProtocolTokenPayload) {
