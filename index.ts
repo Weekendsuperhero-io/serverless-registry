@@ -11,6 +11,7 @@ import { R2Registry } from "./src/registry/r2";
 import { authorizeRequest } from "./src/access";
 import { scopedCatalog } from "./src/catalog";
 import { envForRepository } from "./src/storage";
+import { blobRedirect } from "./src/blob-redirect";
 
 // A full compatibility mode means that the r2 registry will try its best to
 // help the client on the layer push. See how we let the client push layers with chunked uploads for more information.
@@ -27,6 +28,25 @@ export interface Env {
   ENVIRONMENT: string;
   /** JWKS of the Ed25519 keys registry tokens may be signed with; see docs/makeyourhero.md. */
   JWT_REGISTRY_TOKENS_PUBLIC_KEYS?: string;
+  /** WorkOS AuthKit logins for users; empty or unset turns them off. See docs/makeyourhero.md. */
+  WORKOS_CLIENT_ID?: string;
+  /** Defaults to https://api.workos.com/user_management/<WORKOS_CLIENT_ID>. */
+  WORKOS_ISSUER?: string;
+  /** Defaults to https://api.workos.com/sso/jwks/<WORKOS_CLIENT_ID>. */
+  WORKOS_JWKS_URL?: string;
+  /** JSON: WorkOS permission -> repository grants; capped to pull on WORKOS_NAMESPACES. */
+  REGISTRY_WORKOS_PERMISSION_GRANTS?: string;
+  /** Namespaces a WorkOS login may reach (never internal ones). Default "base,recipes". */
+  WORKOS_NAMESPACES?: string;
+  /** Comma-separated WorkOS organization ids allowed to log in; empty allows any. */
+  WORKOS_ALLOWED_ORG_IDS?: string;
+  /** Presigned blob downloads from REGISTRY; any of the four missing turns them off. */
+  R2_ACCOUNT_ID?: string;
+  R2_REGISTRY_BUCKET_NAME?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  /** Lifetime of a presigned blob URL in seconds, 60 to 900. Default 300. */
+  PRESIGNED_URL_TTL_SECONDS?: string;
   USERNAME?: string;
   PASSWORD?: string;
   READONLY_USERNAME?: string;
@@ -77,6 +97,13 @@ export default {
       return new InternalError();
     }
     routedEnv.REGISTRY_CLIENT = new R2Registry(routedEnv);
+    // Blobs in the REGISTRY bucket may be served by a short-lived presigned R2 URL.
+    if (access.kind === "repository") {
+      const redirect = await blobRedirect(authorized.request, routedEnv, access.name);
+      if (redirect) {
+        return redirect;
+      }
+    }
     try {
       // Dispatch the request to the appropriate route
       const res = await router.fetch(authorized.request, routedEnv, context);

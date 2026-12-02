@@ -2,6 +2,7 @@ import { decodeProtectedHeader, importJWK, jwtVerify } from "jose";
 import { RegistryAuthProtocolTokenPayload, stripUsernamePasswordFromHeader, Authenticator } from "./auth";
 import { parseRepositoryGrants } from "./scopes";
 import { thumbprint, toEd25519PublicJwk } from "./tokens/ed25519-jwk.ts";
+import { maxLifetimeSeconds } from "./tokens/lifetime.ts";
 
 /**
  * Reduces an audience value to a canonical `host[:port]` string for comparison.
@@ -60,7 +61,7 @@ export const ACCEPTED_ALGORITHMS = ["EdDSA", "Ed25519"];
 export const CLOCK_TOLERANCE_SECONDS = 30;
 
 /** Header parameters that name or embed a key. A token never chooses its own key. */
-const KEY_SELECTING_HEADERS = ["jwk", "jku", "x5u", "x5c", "x5t", "x5t#S256"];
+export const KEY_SELECTING_HEADERS = ["jwk", "jku", "x5u", "x5c", "x5t", "x5t#S256"];
 
 /**
  * Parses JWT_REGISTRY_TOKENS_PUBLIC_KEYS, a JWKS (`{"keys": [...]}`) of Ed25519 public
@@ -146,7 +147,7 @@ export class RegistryTokens implements Authenticator {
       const { payload } = await jwtVerify(token, key, {
         algorithms: ACCEPTED_ALGORITHMS,
         typ: "JWT",
-        requiredClaims: ["exp", "aud"],
+        requiredClaims: ["exp", "aud", "iat"],
         clockTolerance: CLOCK_TOLERANCE_SECONDS,
       });
       const claims = payload as unknown as RegistryAuthProtocolTokenPayload;
@@ -218,7 +219,19 @@ export class RegistryTokens implements Authenticator {
       console.warn("verifyToken: failed jwt verification: the token has no expiry or has expired");
       return { verified: false, payload: null };
     }
-    return { verified: true, payload: { ...payload, repositories: parseRepositoryGrants(payload.repositories) } };
+    const repositories = parseRepositoryGrants(payload.repositories);
+    // The lifetime ceiling the minter applies, enforced here too: 24 hours if any grant
+    // includes push, 30 days for pull-only machine tokens. It needs to know when the
+    // token was minted, so iat is required and may not be in the future.
+    if (typeof payload.iat !== "number" || payload.iat > now + CLOCK_TOLERANCE_SECONDS) {
+      console.warn("verifyToken: failed jwt verification: the token has no iat, or an iat in the future");
+      return { verified: false, payload: null };
+    }
+    if (payload.exp - payload.iat > maxLifetimeSeconds(repositories)) {
+      console.warn("verifyToken: failed jwt verification: the token lives longer than its grants allow");
+      return { verified: false, payload: null };
+    }
+    return { verified: true, payload: { ...payload, repositories } };
   }
 
   static verifyPayload(request: Request, payload: RegistryAuthProtocolTokenPayload) {

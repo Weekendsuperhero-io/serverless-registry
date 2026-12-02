@@ -1,7 +1,7 @@
 // Prints the JWKS for JWT_REGISTRY_TOKENS_PUBLIC_KEYS from one or more KMS keys.
 // List the current key and, during a rotation, the next one (docs/makeyourhero.md).
 //
-//   AWS_PROFILE=hero-ci node scripts/export-public-jwks.ts alias/makeyourhero-registry-tokens [more key ids...]
+//   AWS_PROFILE=hero-ci node scripts/export-public-jwks.ts alias/hero-registry-signing [more key ids...]
 //
 // Each key must be an ECC_NIST_EDWARDS25519 key with usage SIGN_VERIFY; anything else
 // is refused. The kid is the key's RFC 7638 thumbprint, the same kid mint-token.ts sends.

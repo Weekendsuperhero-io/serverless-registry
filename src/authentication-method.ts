@@ -1,6 +1,8 @@
 import { Env } from "..";
 import { newRegistryTokens, RegistryTokens } from "./token";
+import { TokenAuthenticator } from "./token-authenticator";
 import { UserAuthenticator } from "./user";
+import { workosConfigFromEnv, WorkosTokens } from "./workos";
 import type { AuthenticatorCredentials } from "./user";
 
 // Imported keys, per isolate, by the JWKS text they came from.
@@ -26,9 +28,29 @@ async function registryTokensFromEnv(jwks: string): Promise<RegistryTokens | und
   }
 }
 
+/** WorkOS logins, or undefined when they are off or misconfigured (fail closed). */
+function workosFromEnv(env: Env): WorkosTokens | undefined {
+  try {
+    const config = workosConfigFromEnv(env);
+    return config ? new WorkosTokens(config) : undefined;
+  } catch (error) {
+    console.error(`WorkOS logins are refused: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
 export async function authenticationMethodFromEnv(env: Env) {
-  if (env.JWT_REGISTRY_TOKENS_PUBLIC_KEYS !== undefined && env.JWT_REGISTRY_TOKENS_PUBLIC_KEYS !== "") {
-    return await registryTokensFromEnv(env.JWT_REGISTRY_TOKENS_PUBLIC_KEYS);
+  const hasRegistryKeys =
+    env.JWT_REGISTRY_TOKENS_PUBLIC_KEYS !== undefined && env.JWT_REGISTRY_TOKENS_PUBLIC_KEYS !== "";
+  if (hasRegistryKeys || env.WORKOS_CLIENT_ID?.trim()) {
+    let registryTokens: RegistryTokens | undefined;
+    if (hasRegistryKeys) {
+      registryTokens = await registryTokensFromEnv(env.JWT_REGISTRY_TOKENS_PUBLIC_KEYS!);
+      if (!registryTokens) {
+        return undefined;
+      }
+    }
+    return new TokenAuthenticator(registryTokens, workosFromEnv(env));
   } else if ((env.USERNAME && env.PASSWORD) || (env.READONLY_USERNAME && env.READONLY_PASSWORD)) {
     const credentials: AuthenticatorCredentials[] = [];
 

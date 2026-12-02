@@ -78,9 +78,9 @@ describe("minting through KMS", () => {
     );
   });
 
-  test("the minter caps a token's lifetime at 24 hours and needs a grant", async () => {
+  test("the minter caps a pushing token's lifetime at 24 hours and needs a grant", async () => {
     const { signer } = await newTestKey();
-    const base = { sub: "s", aud, repositories: { "*": ["pull" as const] } };
+    const base = { sub: "s", aud, repositories: { "*": ["pull" as const, "push" as const] } };
     await expect(mintRegistryToken(signer, { ...base, ttlMinutes: 24 * 60 + 1 })).rejects.toThrow();
     await expect(mintRegistryToken(signer, { ...base, ttlMinutes: 0 })).rejects.toThrow();
     await expect(mintRegistryToken(signer, { ...base, ttlMinutes: 60, repositories: {} })).rejects.toThrow();

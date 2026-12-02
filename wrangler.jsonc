@@ -25,6 +25,16 @@
         "JWT_REGISTRY_TOKENS_PUBLIC_KEYS": "{\"keys\":[]}",
         "ALLOWED_NAMESPACES": "base,recipes,internal",
         "INTERNAL_NAMESPACES": "internal",
+        // WorkOS logins for users (docs/makeyourhero.md). Empty client id: off.
+        "WORKOS_CLIENT_ID": "",
+        "REGISTRY_WORKOS_PERMISSION_GRANTS": "{\"registry:recipes:pull\":{\"recipes/*\":[\"pull\"]},\"registry:base:pull\":{\"base/*\":[\"pull\"]}}",
+        "WORKOS_NAMESPACES": "base,recipes",
+        "WORKOS_ALLOWED_ORG_IDS": "",
+        // Presigned blob downloads from makeyourhero-registry. Off until the two secrets
+        // R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are set (wrangler secret put).
+        "R2_ACCOUNT_ID": "ee92def36d210de7701b3ebf991cf21f",
+        "R2_REGISTRY_BUCKET_NAME": "makeyourhero-registry",
+        "PRESIGNED_URL_TTL_SECONDS": "300",
       },
     },
   },
