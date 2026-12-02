@@ -27,6 +27,25 @@ export interface Env {
   ENVIRONMENT: string;
   /** JWKS of the Ed25519 keys registry tokens may be signed with; see docs/makeyourhero.md. */
   JWT_REGISTRY_TOKENS_PUBLIC_KEYS?: string;
+  /** WorkOS AuthKit logins for users; empty or unset turns them off. See docs/makeyourhero.md. */
+  WORKOS_CLIENT_ID?: string;
+  /** Defaults to https://api.workos.com/user_management/<WORKOS_CLIENT_ID>. */
+  WORKOS_ISSUER?: string;
+  /** Defaults to https://api.workos.com/sso/jwks/<WORKOS_CLIENT_ID>. */
+  WORKOS_JWKS_URL?: string;
+  /** JSON: WorkOS permission -> repository grants; capped to pull on WORKOS_NAMESPACES. */
+  REGISTRY_WORKOS_PERMISSION_GRANTS?: string;
+  /** Namespaces a WorkOS login may reach (never internal ones). Default "base,recipes". */
+  WORKOS_NAMESPACES?: string;
+  /** Comma-separated WorkOS organization ids allowed to log in; empty allows any. */
+  WORKOS_ALLOWED_ORG_IDS?: string;
+  /** Presigned blob downloads from REGISTRY; any of the four missing turns them off. */
+  R2_ACCOUNT_ID?: string;
+  R2_REGISTRY_BUCKET_NAME?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  /** Lifetime of a presigned blob URL in seconds, 60 to 900. Default 300. */
+  PRESIGNED_URL_TTL_SECONDS?: string;
   USERNAME?: string;
   PASSWORD?: string;
   READONLY_USERNAME?: string;
