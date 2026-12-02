@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@tsndr/cloudflare-worker-jwt": "^3.2.3",
+    "aws4fetch": "^1.0.20",
     "itty-router": "^5.0.24",
     "jose": "^6.2.19",
     "rfc4648": "^1.5.4",

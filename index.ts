@@ -11,6 +11,7 @@ import { R2Registry } from "./src/registry/r2";
 import { authorizeRequest } from "./src/access";
 import { scopedCatalog } from "./src/catalog";
 import { envForRepository } from "./src/storage";
+import { blobRedirect } from "./src/blob-redirect";
 
 // A full compatibility mode means that the r2 registry will try its best to
 // help the client on the layer push. See how we let the client push layers with chunked uploads for more information.
@@ -96,6 +97,13 @@ export default {
       return new InternalError();
     }
     routedEnv.REGISTRY_CLIENT = new R2Registry(routedEnv);
+    // Blobs in the REGISTRY bucket may be served by a short-lived presigned R2 URL.
+    if (access.kind === "repository") {
+      const redirect = await blobRedirect(authorized.request, routedEnv, access.name);
+      if (redirect) {
+        return redirect;
+      }
+    }
     try {
       // Dispatch the request to the appropriate route
       const res = await router.fetch(authorized.request, routedEnv, context);
