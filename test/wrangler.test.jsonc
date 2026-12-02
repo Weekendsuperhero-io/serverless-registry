@@ -13,10 +13,15 @@
       },
     },
     "dev": {
-      "r2_buckets": [{ "binding": "REGISTRY", "bucket_name": "r2-image-registry-dev" }],
+      "r2_buckets": [
+        { "binding": "REGISTRY", "bucket_name": "r2-image-registry-dev" },
+        { "binding": "INTERNAL_REGISTRY", "bucket_name": "r2-image-registry-internal-dev" },
+      ],
       "vars": {
         "USERNAME": "hello",
         "PASSWORD": "world",
+        // Upstream tests use names outside the makeyourhero namespaces; scoped tests set their own.
+        "ALLOWED_NAMESPACES": "*",
       },
     },
   },
