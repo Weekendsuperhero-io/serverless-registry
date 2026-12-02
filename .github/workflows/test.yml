@@ -14,18 +14,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-      - name: Use Node
-        uses: actions/setup-node@v6
         with:
-          node-version: 24
-          cache: "pnpm"
-
-      - run: pnpm install
+          persist-credentials: false
+      # Bun only, at the version package.json's packageManager names; no Node is set up.
+      - name: Use Bun
+        uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: package.json
+      # Exactly what bun.lock names, checksums included. bunfig.toml holds the install policy.
+      - run: bun install --frozen-lockfile
+      # `bun --bun` runs each tool on Bun's runtime rather than whatever Node the runner has.
       - name: Check worker types are up to date
-        run: pnpm run generate-types:check
-      - run: pnpm run typecheck
-      - run: pnpm run lint
-      - run: pnpm run format:check
-      - run: pnpm test
+        run: bun --bun run generate-types:check
+      - run: bun --bun run typecheck
+      - run: bun --bun run lint
+      - run: bun --bun run format:check
+      - run: bun --bun run test

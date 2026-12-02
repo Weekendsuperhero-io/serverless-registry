@@ -35,7 +35,7 @@ $ docker tag my-image:local docker tag localhost:8787/my-image:local && docker p
 Test the registry with unit tests by running `vitest` with `miniflare 3`.
 
 ```bash
-$ pnpm test
+$ bun run test
 ```
 
 ## Making a change

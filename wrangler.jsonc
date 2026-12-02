@@ -20,7 +20,7 @@
       ],
       "vars": {
         // JWKS of the Ed25519 keys tokens may be signed with: the output of
-        // `pnpm export-public-jwks <KMS key id>`. The private keys live only in AWS KMS.
+        // `bun export-public-jwks <KMS key id>`. The private keys live only in AWS KMS.
         // With no keys every token is refused (docs/makeyourhero.md).
         "JWT_REGISTRY_TOKENS_PUBLIC_KEYS": "{\"keys\":[]}",
         "ALLOWED_NAMESPACES": "base,recipes,internal",

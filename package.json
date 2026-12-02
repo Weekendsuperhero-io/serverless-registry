@@ -14,8 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "mint-token": "node scripts/mint-token.ts",
-    "export-public-jwks": "node scripts/export-public-jwks.ts"
+    "mint-token": "bun scripts/mint-token.ts",
+    "export-public-jwks": "bun scripts/export-public-jwks.ts"
   },
   "dependencies": {
     "@tsndr/cloudflare-worker-jwt": "^3.2.3",
@@ -23,25 +23,32 @@
     "itty-router": "^5.0.24",
     "jose": "^6.2.19",
     "rfc4648": "^1.5.4",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@aws-sdk/client-kms": "^3.1181.0",
-    "@cloudflare/vitest-pool-workers": "^0.21.3",
+    "@aws-sdk/client-kms": "^3.1182.0",
+    "@cloudflare/vitest-plugin": "^1.10.2",
     "@eslint/js": "^10.0.1",
-    "@types/node": "26.2.0",
+    "@types/node": "26.6.11",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "eslint": "^10.8.1",
-    "prettier": "3.9.6",
+    "eslint": "^10.16.0",
+    "prettier": "3.10.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.67.0",
-    "vitest": "^4.1.10",
-    "wrangler": "^4.123.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
   },
   "engines": {
-    "node": ">=24.0.0",
-    "pnpm": ">=11.0.0"
+    "bun": ">=1.4.5"
   },
   "license": "Apache-2.0",
-  "packageManager": "pnpm@11.21.0"
+  "workspaces": [
+    "push"
+  ],
+  "trustedDependencies": [
+    "esbuild",
+    "sharp",
+    "workerd"
+  ],
+  "packageManager": "bun@1.4.5"
 }

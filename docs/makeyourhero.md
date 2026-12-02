@@ -103,14 +103,16 @@ mint any token, so that permission is granted to as few principals as possible.
 
 ```sh
 # The JWKS for JWT_REGISTRY_TOKENS_PUBLIC_KEYS (public keys only).
-AWS_PROFILE=hero-ci pnpm export-public-jwks alias/hero-registry-signing
+AWS_PROFILE=hero-ci bun export-public-jwks alias/hero-registry-signing
 
 # An admin token: KMS signs, the script verifies it against the public key, then prints it.
-AWS_PROFILE=hero-ci pnpm mint-token --kms-key-id alias/hero-registry-signing \
+AWS_PROFILE=hero-ci bun mint-token --kms-key-id alias/hero-registry-signing \
   --sub admin --ttl-minutes 60 --grant 'internal/*=pull,push'
 ```
 
 No script reads or writes a private key file.
+
+The repository uses Bun throughout (local scripts, CI and Workers Builds): run `bun install --frozen-lockfile` once, then the commands above. `bunfig.toml` refuses packages published in the last 24 hours, except Cloudflare's own.
 
 ### How long a token may live
 
@@ -128,7 +130,7 @@ Machine tokens: pull-only, at most 30 days, **one per Mac** (`--sub` names the M
 by minting a new one before the old expires:
 
 ```sh
-AWS_PROFILE=hero-ci pnpm mint-token --kms-key-id alias/hero-registry-signing \
+AWS_PROFILE=hero-ci bun mint-token --kms-key-id alias/hero-registry-signing \
   --sub mac-mini-1 --ttl-days 30 --grant 'internal/*=pull' --grant 'base/*=pull'
 ```
 

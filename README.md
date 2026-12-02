@@ -7,10 +7,10 @@ Username/Password and public key JWT based authentication.
 
 ### Deployment
 
-You have to install all the dependencies with [pnpm](https://pnpm.io/installation) (other package managers may work, but only pnpm is supported.)
+Install the dependencies with [Bun](https://bun.sh) (this fork moved from pnpm to Bun; `bun.lock` and `bunfig.toml` hold the pins and install policy).
 
 ```bash
-$ pnpm install
+$ bun install --frozen-lockfile
 ```
 
 After installation, there are a few steps to actually deploy the registry into production:
