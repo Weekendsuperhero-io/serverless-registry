@@ -1,7 +1,9 @@
 // Builds registry tokens: compact JWS with alg EdDSA, signed by an Ed25519Signer.
 // The signer is AWS KMS in production (kms-signer.ts) and a WebCrypto key in tests;
-// no private key ever exists as a file. No relative imports, so scripts/ can import it.
+// no private key ever exists as a file. Only .ts-suffixed relative imports, so scripts/
+// can import it under Node's type stripping.
 import { base64url } from "jose";
+import { maxLifetimeSeconds } from "./lifetime.ts";
 
 export interface Ed25519Signer {
   /** RFC 7638 thumbprint of the public key, sent as the token's `kid`. */
@@ -10,7 +12,6 @@ export interface Ed25519Signer {
   sign(signingInput: Uint8Array): Promise<Uint8Array>;
 }
 
-export const MAX_TTL_MINUTES = 24 * 60;
 export const REGISTRY_AUDIENCE = "https://registry.makeyourhero.com";
 
 export type Grants = Record<string, ("pull" | "push")[]>;
@@ -43,8 +44,10 @@ export async function signCompactJws(
 /** Mints a registry token: `{alg: "EdDSA", typ: "JWT", kid}` over the registry's claims. */
 export async function mintRegistryToken(signer: Ed25519Signer, options: MintOptions): Promise<string> {
   const { sub, aud = REGISTRY_AUDIENCE, ttlMinutes, repositories } = options;
-  if (!Number.isInteger(ttlMinutes) || ttlMinutes <= 0 || ttlMinutes > MAX_TTL_MINUTES) {
-    throw new Error(`ttlMinutes must be a whole number from 1 to ${MAX_TTL_MINUTES}`);
+  // 24 hours if any grant includes push; 30 days for pull-only machine tokens.
+  const maxMinutes = maxLifetimeSeconds(repositories) / 60;
+  if (!Number.isInteger(ttlMinutes) || ttlMinutes <= 0 || ttlMinutes > maxMinutes) {
+    throw new Error(`ttlMinutes must be a whole number from 1 to ${maxMinutes} for these grants`);
   }
   if (sub.trim() === "") {
     throw new Error("sub must name who the token is for");
