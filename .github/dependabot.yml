@@ -1,0 +1,15 @@
+# Keeps bun.lock and the workflow actions current (bun replaced pnpm on 2026-12-02).
+# bunfig.toml's 24-hour minimum release age applies to every install CI runs.
+version: 2
+updates:
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      dependencies:
+        patterns: ["*"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
