@@ -51,7 +51,7 @@ describe("blob downloads redirect to presigned R2 URLs", () => {
     expect(res.headers.get("Docker-Content-Digest")).toBe(digest);
     const location = new URL(res.headers.get("Location")!);
     expect(location.host).toBe(`${r2.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`);
-    expect(location.pathname).toBe(`/makeyourhero-registry/recipes/xcode/blobs/${digest.replace(":", "%3A")}`);
+    expect(location.pathname).toBe(`/makeyourhero-registry/recipes/xcode/blobs/${encodeURIComponent(digest)}`);
     expect(location.searchParams.get("X-Amz-Expires")).toBe("120");
     expect(location.searchParams.get("X-Amz-Algorithm")).toBe("AWS4-HMAC-SHA256");
     expect(location.searchParams.get("X-Amz-SignedHeaders")).toBe("host");
@@ -66,7 +66,7 @@ describe("blob downloads redirect to presigned R2 URLs", () => {
     const res = await call("GET", `/v2/recipes/target/blobs/${digest}`, await reader(), null, {}, await scopedEnv(r2));
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("Location")!).pathname).toBe(
-      `/makeyourhero-registry/recipes/source/blobs/${digest.replace(":", "%3A")}`,
+      `/makeyourhero-registry/recipes/source/blobs/${encodeURIComponent(digest)}`,
     );
   });
 
