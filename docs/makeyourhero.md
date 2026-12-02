@@ -53,8 +53,10 @@ A registry token is a compact JWS signed with **Ed25519** (EdDSA, RFC 8032 and R
 - `kid` is required and must name a key in `JWT_REGISTRY_TOKENS_PUBLIC_KEYS`. The token never
   picks its key: a header carrying `jwk`, `jku`, `x5u`, `x5c`, `x5t` or `x5t#S256` is
   refused outright.
-- `typ` must be `JWT`. `exp` and `aud` are required. `exp` is enforced to the second; a
-  30-second clock tolerance applies only to `nbf`.
+- `typ` must be `JWT`. `exp`, `aud` and `iat` are required. `exp` is enforced to the
+  second; a 30-second clock tolerance applies only to `nbf` and to `iat` being ahead.
+- `exp - iat` may not exceed 24 hours if any grant includes `push`, or 30 days for a
+  pull-only token (see "How long a token may live").
 - `aud` must name this registry's host (scheme ignored, port compared).
 - `repositories` maps patterns to actions. A pattern is an exact name, a prefix ending in
   `/*` (every name under it, not the prefix itself), or `*`. Actions from all matching
@@ -69,8 +71,9 @@ A registry token is a compact JWS signed with **Ed25519** (EdDSA, RFC 8032 and R
 
 `JWT_REGISTRY_TOKENS_PUBLIC_KEYS` is a JWKS, `{"keys": [...]}`, of Ed25519 public keys.
 Each key's `kid` must be its RFC 7638 SHA-256 thumbprint, and a key with private
-material (`d`) is refused. Once the variable is set it is the only way in, even when it
-lists no keys: an empty or malformed list refuses every token, and the static
+material (`d`) is refused. Once the variable is set, registry tokens (and WorkOS logins,
+if configured) are the only way in, even when it lists no keys: an empty or malformed list
+refuses every registry token, and the static
 `USERNAME`/`PASSWORD` credentials are not a fallback. Those credentials work only when the
 variable is unset; they act as `{"*": capabilities}` and are for bootstrapping only.
 `wrangler.jsonc` ships `{"keys":[]}`, so a fresh deployment admits nobody.
@@ -100,52 +103,128 @@ mint any token, so that permission is granted to as few principals as possible.
 
 ```sh
 # The JWKS for JWT_REGISTRY_TOKENS_PUBLIC_KEYS (public keys only).
-AWS_PROFILE=hero-ci pnpm export-public-jwks alias/makeyourhero-registry-tokens
+AWS_PROFILE=hero-ci pnpm export-public-jwks alias/hero-registry-signing
 
-# A token: KMS signs, the script verifies it against the public key, then prints it.
-AWS_PROFILE=hero-ci pnpm mint-token --kms-key-id alias/makeyourhero-registry-tokens \
-  --sub mac-mini-1 --ttl-minutes 60 --grant 'internal/*=pull' --grant 'base/*=pull'
+# An admin token: KMS signs, the script verifies it against the public key, then prints it.
+AWS_PROFILE=hero-ci pnpm mint-token --kms-key-id alias/hero-registry-signing \
+  --sub admin --ttl-minutes 60 --grant 'internal/*=pull,push'
 ```
 
-`--ttl-minutes` is capped at 24 hours. No script reads or writes a private key file.
+No script reads or writes a private key file.
+
+### How long a token may live
+
+| Token                        | Grants                        | Longest lifetime                     |
+| ---------------------------- | ----------------------------- | ------------------------------------ |
+| Admin or CI push             | anything that includes `push` | 24 hours (`--ttl-minutes`, max 1440) |
+| Machine token (a runner Mac) | pull only                     | 30 days (`--ttl-days`, max 30)       |
+
+The Worker enforces the same ceiling on every Ed25519 token: it requires `iat` (not in the
+future) and refuses a token whose `exp - iat` exceeds 24 hours when any grant includes push,
+or 30 days otherwise. A token minted elsewhere with a longer life is refused even though its
+signature is good.
+
+Machine tokens: pull-only, at most 30 days, **one per Mac** (`--sub` names the Mac), rotated
+by minting a new one before the old expires:
+
+```sh
+AWS_PROFILE=hero-ci pnpm mint-token --kms-key-id alias/hero-registry-signing \
+  --sub mac-mini-1 --ttl-days 30 --grant 'internal/*=pull' --grant 'base/*=pull'
+```
+
+A single token cannot be revoked before it expires. Revoking every token at once means
+rotating the key: remove the old `kid` from `JWT_REGISTRY_TOKENS_PUBLIC_KEYS` and deploy (see
+below), then re-mint the machine tokens with the new key.
 
 ### Rotating the key
 
 1. Create the new KMS key. Run `export-public-jwks <old key> <new key>` and deploy that JWKS:
    both keys now verify.
-2. Mint with the new key from then on (the token endpoint, once it exists, switches its key ID).
-3. When the old key's last tokens have expired (at most 24 hours), export the JWKS for the new
-   key alone and deploy it. Tokens naming the old `kid` are now refused.
+2. Mint with the new key from then on, and re-mint each Mac's machine token.
+3. When the old key's last tokens have expired (up to 30 days for machine tokens), export the
+   JWKS for the new key alone and deploy it; to cut them off at once, deploy it immediately.
+   Tokens naming the old `kid` are then refused.
 4. Disable the old KMS key; schedule its deletion once nothing refers to it.
 
 ## Logging in
 
-The registry reads credentials from HTTP Basic auth: the username is ignored and the
-password is the JWT. Unauthenticated requests get `401` with `WWW-Authenticate: Basic`.
-It does not implement the Bearer token-realm flow.
+The registry reads the token from `Authorization: Bearer <token>`, or from HTTP Basic auth
+where the username is ignored and the password is the token. Unauthenticated requests get
+`401` with `WWW-Authenticate: Basic`. It does not implement the Bearer token-realm flow.
 
 - Docker: `docker login registry.makeyourhero.com -u token -p "$JWT"`.
 - Tart: `TART_REGISTRY_USERNAME=token TART_REGISTRY_PASSWORD="$JWT" tart pull …`, or a
   Docker credential helper.
-- SideKick: send `Authorization: Basic base64("token:" + JWT)` on every request. Its
+- SideKick: send `Authorization: Bearer <token>` (or Basic) on every registry request. Its
   `OCI.authenticate()` currently asks a Bearer realm anonymously, so it needs this change.
 
-## Planned: WorkOS token endpoint (design only)
+The token is either a registry token (Ed25519, above) or a user's WorkOS access token
+(below). The Worker reads the token's `iss` only to pick a verifier; each verifier accepts
+only its own algorithm and keys, so a token claiming the other's issuer is refused.
 
-`POST https://registry.makeyourhero.com/token` (or a separate Worker) will exchange a
-WorkOS AuthKit access token for a short-lived registry token:
+## WorkOS logins (users)
 
-1. Read `Authorization: Bearer <WorkOS access token>`.
-2. Verify it against the JWKS named by
-   `https://api.workos.com/user_management/<clientId>/.well-known/openid-configuration`
-   (cache the keys), check `exp` and that `client_id` equals our client ID. AuthKit
-   access tokens carry no `aud` by default.
-3. Map `org_id`, `role` and `permissions` to grants, e.g. every signed-in user gets
-   `base/*` pull, the `recipes:pull` permission adds `recipes/*` pull, and only our own
-   organization's `registry:push` adds push. `internal/*` is never granted this way.
-4. Have KMS sign a registry token (`sub` = WorkOS user ID, `exp` ≤ 1 hour) through the same
-   `KmsEd25519Signer` the mint script uses. The endpoint's IAM principal is allowed only
-   `kms:Sign` and `kms:GetPublicKey` on that one key; it holds no private key and cannot
-   change the key or its policy. Return `{ "token": "…", "expires_in": 3600 }`.
+Users never get a registry token: SideKick sends the user's WorkOS AuthKit access token and
+the Worker verifies it itself, so there is no KMS signature per user.
 
-Clients then use that token as the Basic-auth password, as above.
+Confirmed 2026-12-02 against WorkOS's docs ("Sessions": validate the access token with the
+JWKS from `https://api.workos.com/user_management/<clientId>/.well-known/openid-configuration`,
+check `iss` exactly and bind with `client_id`, since AuthKit tokens carry no `aud`) and a live
+discovery document: `issuer` is `https://api.workos.com/user_management/<clientId>`,
+`jwks_uri` is `https://api.workos.com/sso/jwks/<clientId>`, keys are RSA with `alg` RS256.
+
+The Worker accepts a WorkOS token only when: `alg` is RS256 (nothing else), no header picks
+the key (`jwk`, `jku`, `x5u`, `x5c`, `x5t`), the signature verifies against WorkOS's JWKS
+(fetched and cached per isolate), `iss` equals the configured issuer exactly, `client_id`
+equals `WORKOS_CLIENT_ID`, `exp` has not passed, and, if `WORKOS_ALLOWED_ORG_IDS` is set,
+`org_id` is one of them.
+
+| Var                                 | Default                                             | Meaning                                                                                      |
+| ----------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `WORKOS_CLIENT_ID`                  | empty                                               | Empty turns WorkOS logins off (they are refused)                                             |
+| `WORKOS_ISSUER`                     | `https://api.workos.com/user_management/<clientId>` | Set it with a custom auth domain                                                             |
+| `WORKOS_JWKS_URL`                   | `https://api.workos.com/sso/jwks/<clientId>`        | Set it with a custom auth domain                                                             |
+| `REGISTRY_WORKOS_PERMISSION_GRANTS` | `{}`                                                | JSON: WorkOS permission -> grants, e.g. `{"registry:recipes:pull": {"recipes/*": ["pull"]}}` |
+| `WORKOS_NAMESPACES`                 | `base,recipes`                                      | Namespaces a WorkOS login may ever reach                                                     |
+| `WORKOS_ALLOWED_ORG_IDS`            | empty                                               | Comma-separated organization ids; empty allows any                                           |
+
+**The ceiling is in code, not configuration.** Whatever the mapping says, a WorkOS login gets
+`pull` only, and only on patterns inside `WORKOS_NAMESPACES` minus every internal namespace.
+`push`, `internal/…` and `*` are stripped. Permissions the mapping doesn't name grant nothing.
+A malformed mapping refuses every WorkOS login.
+
+## Presigned blob downloads
+
+An authorized `GET /v2/<name>/blobs/<digest>` for a repository in the public bucket answers
+`307 Temporary Redirect` to a presigned GET URL on R2's S3 endpoint
+(`https://<account>.r2.cloudflarestorage.com/makeyourhero-registry/<key>`), valid for
+`PRESIGNED_URL_TTL_SECONDS` (default 300, clamped to 60..900), with `Cache-Control: no-store`
+and `Docker-Content-Digest`. The bytes then come straight from R2, not through the Worker.
+
+- The URL is signed (SigV4, HMAC-SHA256) inside the Worker: no network call and no cost per
+  URL. It carries no registry credential, and anyone holding it can download that one blob
+  until it expires, so lifetimes stay short.
+- The key is the blob's real object key: cross-repository mounts are followed to the object
+  they link to. A blob that isn't stored here is not redirected (404 as before).
+- `internal/` blobs always stream through the Worker, never a URL.
+- Range requests work: the presigned URL signs only the host, so clients may add `Range`.
+- Clients must not forward the registry's `Authorization` header to the R2 host when they
+  follow the redirect. Docker drops it on a cross-host redirect; SideKick must strip it.
+
+Settings (all four, or presigning is off and blobs stream as before):
+
+| Name                      | Kind   | Value                                                     |
+| ------------------------- | ------ | --------------------------------------------------------- |
+| `R2_ACCOUNT_ID`           | var    | the Cloudflare account id                                 |
+| `R2_REGISTRY_BUCKET_NAME` | var    | `makeyourhero-registry` (the `REGISTRY` binding's bucket) |
+| `R2_ACCESS_KEY_ID`        | secret | from an R2 API token that can only read that bucket       |
+| `R2_SECRET_ACCESS_KEY`    | secret | its secret access key                                     |
+
+To create the token: Cloudflare dashboard → R2 → Manage API tokens → Create API token →
+permission **Object Read only**, applied to the bucket `makeyourhero-registry` only (never the
+internal bucket). Then:
+
+```sh
+npx wrangler secret put R2_ACCESS_KEY_ID --env production
+npx wrangler secret put R2_SECRET_ACCESS_KEY --env production
+```
