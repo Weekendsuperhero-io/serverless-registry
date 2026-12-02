@@ -9,7 +9,7 @@
     "production": {
       "r2_buckets": [{ "binding": "REGISTRY", "bucket_name": "" }],
       "vars": {
-        "JWT_REGISTRY_TOKENS_PUBLIC_KEY": "",
+        "JWT_REGISTRY_TOKENS_PUBLIC_KEYS": "{\"keys\":[]}",
       },
     },
     "dev": {

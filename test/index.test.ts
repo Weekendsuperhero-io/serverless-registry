@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { SHA256_PREFIX_LEN, getSHA256 } from "../src/user";
 import { TagsList } from "../src/router";
 import { Env } from "..";
-import { newRegistryTokens, RegistryTokens } from "../src/token";
+import { RegistryTokens } from "../src/token";
+import { jwksOf, mintWith, newTestKey } from "./token-helpers";
 import { RegistryAuthProtocolTokenPayload, RegistryTokenCapability } from "../src/auth";
 import { registries } from "../src/registry/registry";
 import type { ReferrerDescriptor } from "../src/registry/registry";
@@ -1283,7 +1284,7 @@ describe("tokens", async () => {
 });
 
 // A token carries the registry it was minted for in its `aud` claim. Two
-// deployments that trust the same JWT_REGISTRY_TOKENS_PUBLIC_KEY must not
+// deployments that trust the same JWT_REGISTRY_TOKENS_PUBLIC_KEYS must not
 // accept each other's tokens, otherwise a token holder on one registry can
 // read (or with "push", overwrite) content on the other.
 describe("token audience binding", async () => {
@@ -1294,13 +1295,11 @@ describe("token audience binding", async () => {
     audience: string,
     capabilities: RegistryTokenCapability[] = ["pull"],
   ): Promise<{ token: string; publicKey: string }> {
-    const [privateKey, publicKey] = await RegistryTokens.createPrivateAndPublicKey();
-    const tokens = await newRegistryTokens(publicKey);
+    // A fresh Ed25519 key per token; `publicKey` is the JWKS that trusts it.
+    const key = await newTestKey();
     // Registry JWTs are authorized per repository; see the "scoped tokens" tests.
-    const token = await tokens.createToken("some-account-id", capabilities, 30, privateKey, audience, {
-      "*": capabilities,
-    });
-    return { token, publicKey };
+    const token = await mintWith(key, { aud: audience, repositories: { "*": capabilities } });
+    return { token, publicKey: jwksOf(key) };
   }
 
   // authenticationMethodFromEnv prefers the JWT authenticator, but clearing the
@@ -1308,7 +1307,7 @@ describe("token audience binding", async () => {
   function jwtEnv(publicKey: string): Env {
     return {
       ...(env as Env),
-      JWT_REGISTRY_TOKENS_PUBLIC_KEY: publicKey,
+      JWT_REGISTRY_TOKENS_PUBLIC_KEYS: publicKey,
       USERNAME: undefined,
       PASSWORD: undefined,
       READONLY_USERNAME: undefined,
@@ -1555,7 +1554,7 @@ describe("http client", () => {
 
   test("test manifest exists", async () => {
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "world";
     envBindings.USERNAME = "hello";
     envBindings.REGISTRIES_JSON = undefined;
@@ -1577,7 +1576,7 @@ describe("http client", () => {
 
   test("test manifest exists with readonly", async () => {
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "";
     envBindings.USERNAME = "";
     envBindings.READONLY_PASSWORD = "world";
@@ -1625,7 +1624,7 @@ describe("http client", () => {
     } satisfies ReferrerDescriptor;
 
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "world";
     envBindings.USERNAME = "hello";
     envBindings.REGISTRIES_JSON = undefined;
@@ -1728,7 +1727,7 @@ describe("http client", () => {
     } satisfies ReferrerDescriptor;
 
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "world";
     envBindings.USERNAME = "hello";
     envBindings.REGISTRIES_JSON = undefined;
@@ -1812,7 +1811,7 @@ describe("http client", () => {
     } satisfies ReferrerDescriptor;
 
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "world";
     envBindings.USERNAME = "hello";
     envBindings.REGISTRIES_JSON = undefined;
@@ -1869,7 +1868,7 @@ describe("http client", () => {
     } satisfies ReferrerDescriptor;
 
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "world";
     envBindings.USERNAME = "hello";
     envBindings.REGISTRIES_JSON = undefined;
@@ -1940,7 +1939,7 @@ describe("http client", () => {
     } satisfies ReferrerDescriptor;
 
     envBindings = { ...bindings };
-    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEY = "";
+    envBindings.JWT_REGISTRY_TOKENS_PUBLIC_KEYS = "";
     envBindings.PASSWORD = "world";
     envBindings.USERNAME = "hello";
     envBindings.REGISTRIES_JSON = undefined;

@@ -1,20 +1,19 @@
 import { env } from "cloudflare:workers";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import worker, { Env } from "../index";
-import { RegistryTokens, newRegistryTokens } from "../src/token";
 import type { RepositoryGrants } from "../src/scopes";
 import { getSHA256 } from "../src/user";
+import { claimsFor, jwksOf, mintWith, newTestKey, signRaw } from "./token-helpers";
 
 export const host = "registry.makeyourhero.test";
 
-const keys = RegistryTokens.createPrivateAndPublicKey();
+const key = newTestKey();
 
 /** The deployment's settings: JWT auth only, default namespaces, both buckets. */
 export async function scopedEnv(overrides: Partial<Env> = {}): Promise<Env> {
-  const [, publicKey] = await keys;
   return {
     ...(env as Env),
-    JWT_REGISTRY_TOKENS_PUBLIC_KEY: publicKey,
+    JWT_REGISTRY_TOKENS_PUBLIC_KEYS: jwksOf(await key),
     USERNAME: undefined,
     PASSWORD: undefined,
     READONLY_USERNAME: undefined,
@@ -25,9 +24,14 @@ export async function scopedEnv(overrides: Partial<Env> = {}): Promise<Env> {
 }
 
 export async function mint(repositories?: RepositoryGrants, minutes = 30): Promise<string> {
-  const [privateKey, publicKey] = await keys;
-  const tokens = await newRegistryTokens(publicKey);
-  return tokens.createToken("test", [], minutes, privateKey, `https://${host}`, repositories);
+  const signingKey = await key;
+  const aud = `https://${host}`;
+  if (repositories !== undefined && minutes > 0) {
+    return mintWith(signingKey, { aud, repositories, ttlMinutes: minutes });
+  }
+  // Tokens the minter refuses to make, signed by the trusted key: no grants, or expired.
+  const claims = claimsFor(aud, { exp: Math.floor(Date.now() / 1000) + minutes * 60, repositories });
+  return signRaw(signingKey, { alg: "EdDSA", typ: "JWT", kid: signingKey.signer.kid }, claims);
 }
 
 export async function call(
