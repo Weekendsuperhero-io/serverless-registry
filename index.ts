@@ -25,7 +25,8 @@ export interface Env {
   /** Comma-separated namespaces stored in INTERNAL_REGISTRY. Default "internal". */
   INTERNAL_NAMESPACES?: string;
   ENVIRONMENT: string;
-  JWT_REGISTRY_TOKENS_PUBLIC_KEY?: string;
+  /** JWKS of the Ed25519 keys registry tokens may be signed with; see docs/makeyourhero.md. */
+  JWT_REGISTRY_TOKENS_PUBLIC_KEYS?: string;
   USERNAME?: string;
   PASSWORD?: string;
   READONLY_USERNAME?: string;

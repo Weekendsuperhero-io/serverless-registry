@@ -6,6 +6,7 @@
     "lib": ["esnext"],
     "moduleResolution": "bundler",
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "allowSyntheticDefaultImports": true,
     "strict": true,

@@ -9,6 +9,7 @@
     "resolveJsonModule": true,
     "allowJs": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true,

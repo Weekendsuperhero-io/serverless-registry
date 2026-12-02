@@ -1,19 +1,14 @@
-import jwt from "@tsndr/cloudflare-worker-jwt";
-import {
-  RegistryTokenCapability,
-  RegistryAuthProtocolTokenPayload,
-  stripUsernamePasswordFromHeader,
-  Authenticator,
-} from "./auth";
-import { base64UrlDecode } from "./utils";
-import { parseRepositoryGrants, type RepositoryGrants } from "./scopes";
+import { decodeProtectedHeader, importJWK, jwtVerify } from "jose";
+import { RegistryAuthProtocolTokenPayload, stripUsernamePasswordFromHeader, Authenticator } from "./auth";
+import { parseRepositoryGrants } from "./scopes";
+import { thumbprint, toEd25519PublicJwk } from "./tokens/ed25519-jwk.ts";
 
 /**
  * Reduces an audience value to a canonical `host[:port]` string for comparison.
  *
  * Accepts the two spellings that are in use:
  *   - a full origin, e.g. "https://registry.example", which is what
- *     `createToken()` documents and what its `registryUrl` argument implies
+ *     scripts/mint-token.ts writes by default
  *   - a bare host, e.g. "registry.example" or "registry.example:8787"
  *
  * The scheme is deliberately ignored. Two registries are distinguished by host,
@@ -55,87 +50,73 @@ function normalizeAudience(value: string): string | null {
   }
 }
 
-export function importKeyFromBase64(key: string): JsonWebKeyWithKid {
-  // Decodes the base64 value and performs unicode normalization.
-  // The library's `JsonWebKeyWithKid` type requires `kid`, but ES256/HS256 sign
-  // and verify only need the key material at runtime, so casting is safe.
-  return JSON.parse(base64UrlDecode(key)) as JsonWebKeyWithKid;
+/** Header algorithms a registry token may name: RFC 8037's EdDSA and RFC 9864's Ed25519. */
+export const ACCEPTED_ALGORITHMS = ["EdDSA", "Ed25519"];
+
+/**
+ * Seconds of clock skew allowed on `nbf`. `exp` gets none: verifyScopedPayload
+ * rejects a token from its expiry second on.
+ */
+export const CLOCK_TOLERANCE_SECONDS = 30;
+
+/** Header parameters that name or embed a key. A token never chooses its own key. */
+const KEY_SELECTING_HEADERS = ["jwk", "jku", "x5u", "x5c", "x5t", "x5t#S256"];
+
+/**
+ * Parses JWT_REGISTRY_TOKENS_PUBLIC_KEYS, a JWKS (`{"keys": [...]}`) of Ed25519 public
+ * keys. Each key's `kid` must be its RFC 7638 thumbprint, so a key cannot be listed
+ * under another key's name. More than one key may be live while keys rotate. Throws on
+ * anything malformed: a registry with a bad key list refuses every token.
+ */
+export async function parsePublicKeys(jwks: string): Promise<Map<string, CryptoKey>> {
+  const parsed: unknown = JSON.parse(jwks);
+  const list = (parsed as { keys?: unknown } | null)?.keys;
+  if (!Array.isArray(list)) {
+    throw new Error('JWT_REGISTRY_TOKENS_PUBLIC_KEYS must be a JWKS: {"keys": [...]}');
+  }
+  const keys = new Map<string, CryptoKey>();
+  for (const entry of list as Record<string, unknown>[]) {
+    const jwk = toEd25519PublicJwk(entry);
+    const kid = entry.kid;
+    if (typeof kid !== "string" || kid !== (await thumbprint(jwk))) {
+      throw new Error("every key's kid must be its RFC 7638 SHA-256 thumbprint");
+    }
+    if (entry.alg !== undefined && !ACCEPTED_ALGORITHMS.includes(entry.alg as string)) {
+      throw new Error(`key ${kid} names alg ${String(entry.alg)}; registry keys are EdDSA`);
+    }
+    if (keys.has(kid)) {
+      throw new Error(`key ${kid} is listed twice`);
+    }
+    keys.set(kid, (await importJWK(jwk, "EdDSA")) as CryptoKey);
+  }
+  return keys;
 }
 
-export async function newRegistryTokens(jwtPublicKey: string): Promise<RegistryTokens> {
-  return new RegistryTokens(importKeyFromBase64(jwtPublicKey));
+export async function newRegistryTokens(jwks: string): Promise<RegistryTokens> {
+  return new RegistryTokens(await parsePublicKeys(jwks));
 }
 
 export class RegistryTokens implements Authenticator {
-  private jwtPublicKey: JsonWebKeyWithKid;
+  private publicKeys: Map<string, CryptoKey>;
   authmode: string;
 
-  constructor(jwtPublicKey: JsonWebKeyWithKid) {
+  /** Tokens are minted elsewhere (scripts/mint-token.ts, through AWS KMS); this only verifies. */
+  constructor(publicKeys: Map<string, CryptoKey>) {
     this.authmode = "RegistryTokens";
-    this.jwtPublicKey = jwtPublicKey;
-  }
-
-  /**
-   * Very util function that showcases how do we generate private and public keys
-   *
-   * @example
-   *    // Sample usage:
-   *    try {
-   *      const [privateKey, publicKey] = await RegistryTokens.createPrivateAndPublicKey();
-   *      const registryTokens = await newRegistryTokens(publicKey);
-   *      const token = await registryTokens.createToken("some-account-id", ["pull", "push"], 30, privateKey, "https://hello.com");
-   *      const result = await registryTokens.verifyToken(request, token);
-   *      console.log(JSON.stringify(result));
-   *    } catch (err) {
-   *      console.log("Error generating keys:", err.message);
-   *    }
-   */
-  static async createPrivateAndPublicKey(): Promise<[string, string]> {
-    const key = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-      "sign",
-      "verify",
-    ])) as CryptoKeyPair;
-    const exportedPrivateKey = btoa(JSON.stringify(await crypto.subtle.exportKey("jwk", key.privateKey)));
-    const exportedPublicKey = btoa(JSON.stringify(await crypto.subtle.exportKey("jwk", key.publicKey)));
-    return [exportedPrivateKey, exportedPublicKey];
-  }
-
-  /**
-   * @param registryUrl The registry this token may be used against, recorded as
-   * the `aud` claim and enforced by {@link RegistryTokens.verifyAudience}. Accepts
-   * an origin ("https://registry.example") or a bare host ("registry.example:8787");
-   * only host and port are compared, scheme and path are ignored.
-   */
-  async createToken(
-    accountID: string,
-    caps: RegistryTokenCapability[],
-    expirationMinutes: number,
-    privateKeyString: string,
-    registryUrl: string,
-    repositories?: RepositoryGrants,
-  ): Promise<string> {
-    const privateKey = importKeyFromBase64(privateKeyString);
-    // password is the signed JWT from the tokenPayload. Clients would treat this as an opaque identifier
-    const tokenPayload: RegistryAuthProtocolTokenPayload = {
-      username: "v0",
-      account_id: accountID,
-      capabilities: caps,
-      exp: Math.floor(Date.now() / 1000) + 60 * expirationMinutes,
-      aud: registryUrl,
-      ...(repositories === undefined ? {} : { repositories }),
-    };
-
-    const token = await jwt.sign(tokenPayload, privateKey, {
-      algorithm: "ES256",
-    });
-
-    return token;
+    this.publicKeys = publicKeys;
   }
 
   static checkIfV2OnlyPath(request: Request): boolean {
     return request.url.endsWith("/v2/");
   }
 
+  /**
+   * Verifies an Ed25519-signed registry token. The algorithm and the key both come
+   * from this registry, never from the token: the header must name an accepted alg and
+   * the kid of a configured key, may not carry a key of its own, and jose verifies only
+   * with that key and only for ACCEPTED_ALGORITHMS, so no `none`, HMAC, RSA or ECDSA
+   * token can pass.
+   */
   async verifyToken(
     request: Request,
     token: string,
@@ -144,30 +125,42 @@ export class RegistryTokens implements Authenticator {
     payload: RegistryAuthProtocolTokenPayload | null;
   }> {
     try {
-      // first verify the JWT
-      if (!(await jwt.verify(token, this.jwtPublicKey, { algorithm: "ES256" }))) {
-        console.warn("verifyToken: jwt.verify() failed");
+      const header = decodeProtectedHeader(token);
+      if (typeof header.alg !== "string" || !ACCEPTED_ALGORITHMS.includes(header.alg)) {
+        console.warn(`verifyToken: alg ${String(header.alg)} is not accepted`);
+        return { verified: false, payload: null };
+      }
+      const presentKeyHeaders = KEY_SELECTING_HEADERS.filter((name) => name in header);
+      if (presentKeyHeaders.length > 0) {
+        console.warn(
+          `verifyToken: token header carries ${presentKeyHeaders.join(", ")}; tokens never choose their key`,
+        );
+        return { verified: false, payload: null };
+      }
+      const key = typeof header.kid === "string" ? this.publicKeys.get(header.kid) : undefined;
+      if (!key) {
+        console.warn("verifyToken: token has no kid, or names a key this registry does not trust");
         return { verified: false, payload: null };
       }
 
-      // the JWT signature is valid, decode it now
-      const decoded = jwt.decode(token);
-      const payload = decoded.payload as RegistryAuthProtocolTokenPayload;
+      const { payload } = await jwtVerify(token, key, {
+        algorithms: ACCEPTED_ALGORITHMS,
+        typ: "JWT",
+        requiredClaims: ["exp", "aud"],
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
+      });
+      const claims = payload as unknown as RegistryAuthProtocolTokenPayload;
 
       // A valid signature only proves the token came from a trusted issuer. It
       // says nothing about which registry the issuer minted it for, so bind the
       // token to this registry before honouring any of its capabilities.
-      if (!RegistryTokens.verifyAudience(request, payload)) {
+      if (!RegistryTokens.verifyAudience(request, claims)) {
         return { verified: false, payload: null };
       }
 
-      return RegistryTokens.verifyScopedPayload(payload);
+      return RegistryTokens.verifyScopedPayload(claims);
     } catch (error) {
-      // If the verification fails (e.g., due to token expiration or signature mismatch),
-      // jwt.verify() will throw an error which we can catch here.
-
-      // We could throw this error further up to allow more specific error handling,
-      // or simply return {verified: false, payload: null  }to indicate token verification failure.
+      // Malformed tokens, bad signatures, wrong typ and expiry all end here.
       console.warn(`verifyToken: ${(error as Error).message}`);
       return { verified: false, payload: null };
     }
@@ -176,16 +169,14 @@ export class RegistryTokens implements Authenticator {
   /**
    * Checks that this token was minted for this registry.
    *
-   * `createToken()` records the target registry in the `aud` claim. Without
-   * this check, every registry that trusts the same `JWT_REGISTRY_TOKENS_PUBLIC_KEY`
-   * accepts tokens minted for any of the others, so a token holder on one
-   * registry can cross into another (for example dev into prod). This registry
-   * applies no per-account or per-repository scoping, so such a token grants
-   * the full extent of its capabilities against the whole target registry.
+   * The minter records the target registry in the `aud` claim. Without this
+   * check, every registry that trusts the same key accepts tokens minted for any
+   * of the others, so a token holder on one registry can cross into another (for
+   * example dev into prod) with every grant the token carries.
    *
    * Tokens without a usable `aud` are rejected: `aud` is a required field of
-   * RegistryAuthProtocolTokenPayload and is always set by `createToken()`, so
-   * accepting tokens that omit it would leave the bypass permanently open.
+   * RegistryAuthProtocolTokenPayload and the minter always sets it, so accepting
+   * tokens that omit it would leave the bypass permanently open.
    */
   static verifyAudience(request: Request, payload: RegistryAuthProtocolTokenPayload): boolean {
     // Guard the type at runtime: RFC 7519 also permits `aud` to be an array,

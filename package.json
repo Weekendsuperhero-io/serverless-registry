@@ -14,16 +14,18 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "generate-keys": "node scripts/generate-keys.ts",
-    "mint-token": "node scripts/mint-token.ts"
+    "mint-token": "node scripts/mint-token.ts",
+    "export-public-jwks": "node scripts/export-public-jwks.ts"
   },
   "dependencies": {
     "@tsndr/cloudflare-worker-jwt": "^3.2.3",
     "itty-router": "^5.0.24",
+    "jose": "^6.2.19",
     "rfc4648": "^1.5.4",
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@aws-sdk/client-kms": "^3.1181.0",
     "@cloudflare/vitest-pool-workers": "^0.21.3",
     "@eslint/js": "^10.0.1",
     "@types/node": "26.2.0",

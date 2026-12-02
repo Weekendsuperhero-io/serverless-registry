@@ -19,8 +19,10 @@
         { "binding": "INTERNAL_REGISTRY", "bucket_name": "makeyourhero-registry-internal" },
       ],
       "vars": {
-        // Output of `pnpm generate-keys`; the private half never leaves the token issuer.
-        "JWT_REGISTRY_TOKENS_PUBLIC_KEY": "",
+        // JWKS of the Ed25519 keys tokens may be signed with: the output of
+        // `pnpm export-public-jwks <KMS key id>`. The private keys live only in AWS KMS.
+        // With no keys every token is refused (docs/makeyourhero.md).
+        "JWT_REGISTRY_TOKENS_PUBLIC_KEYS": "{\"keys\":[]}",
         "ALLOWED_NAMESPACES": "base,recipes,internal",
         "INTERNAL_NAMESPACES": "internal",
       },
