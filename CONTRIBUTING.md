@@ -3,7 +3,7 @@
 Running the registry is done via `wrangler dev`
 
 ```bash
-$ npx wrangler --env dev dev
+$ bunx wrangler --env dev dev
 ```
 
 You can `docker login` locally for running a push

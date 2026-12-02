@@ -2,12 +2,12 @@
 // WorkOS-backed token endpoint will issue (docs/makeyourhero.md). No private key
 // exists outside KMS; this asks KMS to sign and verifies the result before printing.
 //
-//   AWS_PROFILE=hero-ci node scripts/mint-token.ts --kms-key-id alias/hero-registry-signing \
+//   AWS_PROFILE=hero-ci bun scripts/mint-token.ts --kms-key-id alias/hero-registry-signing \
 //     --sub admin --ttl-minutes 60 --grant 'internal/*=pull,push'
 //
 // A runner Mac's machine token is pull-only and may live up to 30 days:
 //
-//   AWS_PROFILE=hero-ci node scripts/mint-token.ts --kms-key-id alias/hero-registry-signing \
+//   AWS_PROFILE=hero-ci bun scripts/mint-token.ts --kms-key-id alias/hero-registry-signing \
 //     --sub mac-mini-1 --ttl-days 30 --grant 'internal/*=pull' --grant 'base/*=pull'
 //
 // Any grant with push caps the token at 24 hours; the Worker enforces the same ceilings.
@@ -39,7 +39,7 @@ function fail(message: string): never {
 
 if (!values["kms-key-id"] || !values.sub) {
   fail(
-    "usage: node scripts/mint-token.ts --kms-key-id <arn|alias/...> --sub <who> " +
+    "usage: bun scripts/mint-token.ts --kms-key-id <arn|alias/...> --sub <who> " +
       "--grant 'pattern=pull[,push]' ... [--ttl-minutes 60 | --ttl-days 30] [--aud https://...] [--region us-east-1]",
   );
 }

@@ -30,7 +30,7 @@ $ cp wrangler.example.toml wrangler.toml
 2. Setup the R2 Bucket for this registry
 
 ```bash
-$ npx wrangler --env production r2 bucket create r2-registry
+$ bunx wrangler --env production r2 bucket create r2-registry
 ```
 
 Add this to your wrangler config file:
@@ -52,14 +52,14 @@ r2_buckets = [
 3. Deploy your image registry
 
 ```bash
-$ npx wrangler deploy --env production
+$ bunx wrangler deploy --env production
 ```
 
 Your registry should be up and running. It will refuse any requests if you don't setup credentials.
 
 ### Adding username password based authentication
 
-Set the USERNAME and PASSWORD as secrets with `npx wrangler secret put USERNAME --env production` and `npx wrangler secret put PASSWORD --env production`.
+Set the USERNAME and PASSWORD as secrets with `bunx wrangler secret put USERNAME --env production` and `bunx wrangler secret put PASSWORD --env production`.
 
 ### Adding JWT authentication with public keys
 
@@ -124,13 +124,13 @@ pull fallback in.
 For example [gcr](https://cloud.google.com/artifact-registry/docs/reference/docker-api):
 
 ```
-cat ./registry-service-credentials.json | base64 | npx wrangler secret put REGISTRY_TOKEN --env production
+cat ./registry-service-credentials.json | base64 | bunx wrangler secret put REGISTRY_TOKEN --env production
 ```
 
 [Github](https://github.com/settings/tokens) for example uses a simple token that you can copy.
 
 ```
-echo $GITHUB_TOKEN | npx wrangler secret put REGISTRY_TOKEN --env production
+echo $GITHUB_TOKEN | bunx wrangler secret put REGISTRY_TOKEN --env production
 ```
 
 The trick is always looking for how you would login in Docker for
@@ -159,7 +159,7 @@ Right now there is some limitations with this container registry.
 - Pushing with docker is limited to images that have layers of maximum size 500MB. Refer to maximum request body sizes in your Workers plan.
 - To circumvent that limitation, you can either manually interact with the R2 bucket to upload the layer or take a
   peek at the `./push` folder for some inspiration on how can you push big layers.
-- If you use `npx wrangler dev` and push to the R2 registry with docker, the R2 registry will have to buffer the request on the Worker.
+- If you use `bunx wrangler dev` and push to the R2 registry with docker, the R2 registry will have to buffer the request on the Worker.
 
 ## License
 

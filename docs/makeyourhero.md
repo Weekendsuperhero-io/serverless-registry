@@ -227,6 +227,6 @@ permission **Object Read only**, applied to the bucket `makeyourhero-registry` o
 internal bucket). Then:
 
 ```sh
-npx wrangler secret put R2_ACCESS_KEY_ID --env production
-npx wrangler secret put R2_SECRET_ACCESS_KEY --env production
+bunx wrangler secret put R2_ACCESS_KEY_ID --env production
+bunx wrangler secret put R2_SECRET_ACCESS_KEY --env production
 ```
