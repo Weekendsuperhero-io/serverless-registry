@@ -23,7 +23,7 @@
     "itty-router": "^5.0.24",
     "jose": "^6.2.19",
     "rfc4648": "^1.5.4",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@aws-sdk/client-kms": "^3.1181.0",
@@ -35,7 +35,7 @@
     "prettier": "3.9.6",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.67.0",
-    "vitest": "^4.1.10",
+    "vitest": "^4.1.11",
     "wrangler": "^4.123.0"
   },
   "engines": {
