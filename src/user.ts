@@ -92,9 +92,12 @@ export class UserAuthenticator implements Authenticator {
       return { verified: false, payload: null };
     }
 
+    // Static credentials are for bootstrapping only: they act on every repository
+    // with their capabilities, as they did before per-repository grants existed.
     const payload = {
       username,
       capabilities: credential.capabilities,
+      repositories: { "*": credential.capabilities },
       exp: Date.now() + 60 * 60,
       aud: "",
     };

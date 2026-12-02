@@ -1,10 +1,13 @@
 import { base64UrlDecode, errorString } from "./utils";
+import type { RepositoryGrants } from "./scopes";
 
 export type RegistryTokenCapability = "push" | "pull";
 export type RegistryAuthProtocolTokenPayload = {
   username: string;
   account_id?: string;
   capabilities: RegistryTokenCapability[];
+  /** Per-repository grants; without them every repository route is denied (see src/scopes.ts). */
+  repositories?: RepositoryGrants;
   exp: number;
   aud: string;
   iat?: number;
