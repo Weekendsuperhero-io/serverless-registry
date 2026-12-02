@@ -1,0 +1,7 @@
+# Bun replaced pnpm on 2026-12-02. These carry over pnpm-workspace.yaml's install policy.
+[install]
+# Refuse versions published less than 24 hours ago: a compromised release is usually caught and
+# pulled within that window.
+minimumReleaseAge = 86400
+# Cloudflare's own packages ship together and are exempt, as they were under pnpm.
+minimumReleaseAgeExcludes = ["@cloudflare/vitest-plugin", "@cloudflare/workers-types", "@cloudflare/workers-utils", "@cloudflare/kv-asset-handler", "@cloudflare/unenv-preset", "@cloudflare/workerd-darwin-arm64", "@cloudflare/workerd-darwin-64", "@cloudflare/workerd-linux-64", "@cloudflare/workerd-linux-arm64", "@cloudflare/workerd-windows-64", "cloudflare", "miniflare", "workerd", "wrangler"]
