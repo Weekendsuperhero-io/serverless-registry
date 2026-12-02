@@ -23,7 +23,7 @@ JWT_REGISTRY_TOKENS_PUBLIC_KEY = ""
 # USERNAME/PASSWORD/READONLY_USERNAME/READONLY_PASSWORD if you want username/password based auth
 
 
-## Dev - For local dev using `npx wrangler dev`
+## Dev - For local dev using `bunx wrangler dev`
 [env.dev]
 r2_buckets = [{ binding = "REGISTRY", bucket_name = "r2-image-registry-dev" }]
 [env.dev.vars]
