@@ -1,0 +1,29 @@
+// makeyourhero's deployment of this registry (docs/makeyourhero.md).
+// Upstream's wrangler.example.* files are left as they are.
+{
+  "name": "makeyourhero-registry",
+  "main": "./index.ts",
+  "compatibility_date": "2024-09-09",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+
+  "env": {
+    "production": {
+      "name": "makeyourhero-registry",
+      "workers_dev": false,
+      "routes": [{ "pattern": "registry.makeyourhero.com", "custom_domain": true }],
+      "r2_buckets": [
+        // base/ and recipes/
+        { "binding": "REGISTRY", "bucket_name": "makeyourhero-registry" },
+        // internal/: macOS images for owned Macs only; never served from REGISTRY
+        { "binding": "INTERNAL_REGISTRY", "bucket_name": "makeyourhero-registry-internal" },
+      ],
+      "vars": {
+        // Output of `pnpm generate-keys`; the private half never leaves the token issuer.
+        "JWT_REGISTRY_TOKENS_PUBLIC_KEY": "",
+        "ALLOWED_NAMESPACES": "base,recipes,internal",
+        "INTERNAL_NAMESPACES": "internal",
+      },
+    },
+  },
+}
